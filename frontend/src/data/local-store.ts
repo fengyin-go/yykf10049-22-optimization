@@ -54,6 +54,11 @@ export function resetRows(key: string): EntryRow[] {
   return rows
 }
 
+/** 作废内存缓存：测试或外部清缓存后，下次读取重新从 localStorage 播种 */
+export function invalidateEntryCache(): void {
+  cache = null
+}
+
 export function storageKey(): string {
   return STORAGE_KEY
 }

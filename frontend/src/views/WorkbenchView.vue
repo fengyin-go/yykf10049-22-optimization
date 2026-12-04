@@ -37,6 +37,13 @@
       <button class="btn ghost" data-testid="reset" type="button" @click="resetFilters">重置条件</button>
     </form>
 
+    <div v-if="meta.key === 'location'" class="panel-mount">
+      <LocationTodoPanel />
+    </div>
+    <div v-if="meta.key === 'route'" class="panel-mount">
+      <RouteDraftPanel />
+    </div>
+
     <div class="table-scroll"><table class="data-table">
       <thead>
         <tr>
@@ -73,12 +80,15 @@
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
         <h3>登记{{ meta.entity }}</h3>
+        <p v-if="formRestored" class="restored-hint" data-testid="form-restored-hint">
+          已恢复上次未提交的输入，确认无误后再登记。
+        </p>
         <label v-for="field in meta.fields" :key="field" class="create-field">
           <span>{{ field }}</span>
           <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
         </label>
         <div class="page-actions">
-          <button class="btn" type="button" @click="showCreate = false">取消</button>
+          <button class="btn" type="button" @click="cancelCreate">取消</button>
           <button class="btn primary" data-testid="submit-create" type="submit" :disabled="creating">
             {{ creating ? '提交中…' : '确认登记' }}
           </button>
@@ -94,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import {
   createEntry,
@@ -104,6 +114,9 @@ import {
   runAction as applyAction,
 } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
+import { useFormDraft } from '@/domain/use-form-draft'
+import LocationTodoPanel from '@/views/LocationTodoPanel.vue'
+import RouteDraftPanel from '@/views/RouteDraftPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -114,7 +127,8 @@ const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
-const createValues = ref<Record<string, string>>({})
+// 未提交的登记输入按模块持久化：切页、刷新、重开标签都能恢复
+const { createValues, restored: formRestored, resetDraft, dropDraft } = useFormDraft(meta.key, meta.fields)
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -145,9 +159,13 @@ async function exportRows() {
 }
 
 function openCreate() {
-  createValues.value = Object.fromEntries(meta.fields.map((field) => [field, '']))
   errorMessage.value = ''
   showCreate.value = true
+}
+
+function cancelCreate() {
+  showCreate.value = false
+  resetDraft()
 }
 
 async function submitCreate() {
@@ -157,6 +175,7 @@ async function submitCreate() {
     const result = await createEntry(meta.key, createValues.value)
     if (!result.ok) throw new Error(result.message)
     showCreate.value = false
+    resetDraft()
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登记失败'
@@ -191,4 +210,5 @@ async function reload() {
 }
 
 onMounted(reload)
+onUnmounted(dropDraft)
 </script>

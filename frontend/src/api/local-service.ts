@@ -29,7 +29,11 @@ export function listEntries(key: string, filters: Record<string, string> = {}): 
   return { items: matched, total: matched.length, page: 1, size: matched.length }
 }
 
-export function createEntry(key: string, values: Record<string, string>): ActionResult {
+export function createEntry(
+  key: string,
+  values: Record<string, string>,
+  extra: Record<string, string> = {},
+): ActionResult & { entryId?: number } {
   const meta = moduleMeta(key)
   const missing = domainFor(key).validate(values)
   if (missing.length) {
@@ -40,12 +44,14 @@ export function createEntry(key: string, values: Record<string, string>): Action
   const entry: EntryRow = {
     id,
     ...Object.fromEntries(meta.fields.map((field) => [field, values[field]?.trim() ?? ''])),
+    // 模块字段之外的留痕信息（如路线坐标来源、复访草稿凭据）随登记一并落盘
+    ...extra,
     status: meta.statuses[0],
     pending: true,
     abnormal: false,
   }
   saveRows(key, [...rows, entry])
-  return { ok: true, message: `${meta.entity}已登记` }
+  return { ok: true, message: `${meta.entity}已登记`, entryId: id }
 }
 
 export function runAction(key: string, id: number, action: string): ActionResult {
